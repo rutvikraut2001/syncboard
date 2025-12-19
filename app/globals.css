@@ -1,26 +1,875 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Nebula Theme - Custom Tailwind 4 Theme */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Background Colors */
+  --color-nebula-void: #0a0a0f;
+  --color-nebula-deep: #12121a;
+  --color-nebula-surface: #1a1a25;
+  --color-nebula-elevated: #242432;
+  --color-nebula-hover: #2a2a3a;
+
+  /* Aurora Gradient */
+  --color-aurora-start: #6366f1;
+  --color-aurora-mid: #8b5cf6;
+  --color-aurora-end: #ec4899;
+
+  /* Text Colors */
+  --color-text-stellar: #ffffff;
+  --color-text-lunar: #94a3b8;
+  --color-text-cosmic: #64748b;
+  --color-text-dim: #475569;
+
+  /* Status Colors */
+  --color-status-backlog: #475569;
+  --color-status-todo: #3b82f6;
+  --color-status-progress: #f59e0b;
+  --color-status-review: #a855f7;
+  --color-status-done: #10b981;
+
+  /* Semantic Colors */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #3b82f6;
+
+  /* Fonts */
+  --font-sans: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* CSS Variables for dynamic theming */
+:root {
+  /* Deep Space Backgrounds */
+  --nebula-void: #0a0a0f;
+  --nebula-deep: #12121a;
+  --nebula-surface: #1a1a25;
+  --nebula-elevated: #242432;
+  --nebula-hover: #2a2a3a;
+
+  /* Aurora Gradient */
+  --aurora-start: #6366f1;
+  --aurora-mid: #8b5cf6;
+  --aurora-end: #ec4899;
+
+  /* Text Hierarchy */
+  --text-stellar: #ffffff;
+  --text-lunar: #94a3b8;
+  --text-cosmic-dust: #64748b;
+  --text-dim: #475569;
+
+  /* Semantic Colors */
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #3b82f6;
+
+  /* Priority Colors */
+  --priority-low: #22c55e;
+  --priority-medium: #f59e0b;
+  --priority-high: #f97316;
+  --priority-urgent: #ef4444;
+
+  /* Task Type Colors */
+  --type-task: #3b82f6;
+  --type-story: #10b981;
+  --type-bug: #ef4444;
+  --type-epic: #8b5cf6;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 20px rgba(99, 102, 241, 0.3);
+
+  /* Glow Effects */
+  --glow-primary: rgba(99, 102, 241, 0.15);
+  --glow-success: rgba(16, 185, 129, 0.15);
+  --glow-warning: rgba(245, 158, 11, 0.15);
+  --glow-danger: rgba(239, 68, 68, 0.15);
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+  --transition-normal: 200ms ease;
+  --transition-slow: 300ms ease;
+
+  /* Z-indices */
+  --z-dropdown: 100;
+  --z-modal: 200;
+  --z-cursor: 300;
+  --z-toast: 400;
+
+  /* Color scheme */
+  color-scheme: dark;
+}
+
+/* Light Theme */
+[data-theme="light"] {
+  --nebula-void: #f8fafc;
+  --nebula-deep: #f1f5f9;
+  --nebula-surface: #ffffff;
+  --nebula-elevated: #ffffff;
+  --nebula-hover: #e2e8f0;
+
+  --aurora-start: #4f46e5;
+  --aurora-mid: #7c3aed;
+  --aurora-end: #db2777;
+
+  --text-stellar: #0f172a;
+  --text-lunar: #475569;
+  --text-cosmic-dust: #64748b;
+  --text-dim: #94a3b8;
+
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --info: #2563eb;
+
+  --priority-low: #16a34a;
+  --priority-medium: #d97706;
+  --priority-high: #ea580c;
+  --priority-urgent: #dc2626;
+
+  --type-task: #2563eb;
+  --type-story: #059669;
+  --type-bug: #dc2626;
+  --type-epic: #7c3aed;
+
+  --border-subtle: rgba(0, 0, 0, 0.05);
+  --border-default: rgba(0, 0, 0, 0.1);
+  --border-strong: rgba(0, 0, 0, 0.15);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.15);
+  --shadow-glow: 0 0 20px rgba(79, 70, 229, 0.2);
+
+  --glow-primary: rgba(79, 70, 229, 0.1);
+  --glow-success: rgba(5, 150, 105, 0.1);
+  --glow-warning: rgba(217, 119, 6, 0.1);
+  --glow-danger: rgba(220, 38, 38, 0.1);
+
+  color-scheme: light;
+}
+
+/* Base Styles */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--nebula-void);
+  color: var(--text-stellar);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Scrollbar Styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--nebula-deep);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--nebula-elevated);
+  border-radius: var(--radius-full);
+  border: 2px solid var(--nebula-deep);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--nebula-hover);
+}
+
+/* Selection */
+::selection {
+  background: rgba(99, 102, 241, 0.3);
+  color: var(--text-stellar);
+}
+
+/* Focus Styles */
+:focus-visible {
+  outline: 2px solid var(--aurora-start);
+  outline-offset: 2px;
+}
+
+/* Glassmorphism Utility */
+.glass {
+  background: rgba(26, 26, 37, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+}
+
+.glass-strong {
+  background: rgba(26, 26, 37, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-default);
+}
+
+[data-theme="light"] .glass {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+[data-theme="light"] .glass-strong {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+/* Aurora Gradient Background */
+.aurora-gradient {
+  background: linear-gradient(135deg, var(--aurora-start), var(--aurora-mid), var(--aurora-end));
+}
+
+.aurora-text {
+  background: linear-gradient(135deg, var(--aurora-start), var(--aurora-mid), var(--aurora-end));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Animated Background Particles */
+.particles-bg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.particle {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: rgba(99, 102, 241, 0.4);
+  border-radius: 50%;
+  animation: float 20s infinite ease-in-out;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0) translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-100vh) translateX(50px);
+    opacity: 0;
+  }
+}
+
+/* Glow Effects */
+.glow-primary {
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.3), 0 0 40px rgba(99, 102, 241, 0.1);
+}
+
+.glow-success {
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.3), 0 0 40px rgba(16, 185, 129, 0.1);
+}
+
+.glow-warning {
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.3), 0 0 40px rgba(245, 158, 11, 0.1);
+}
+
+.glow-danger {
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.3), 0 0 40px rgba(239, 68, 68, 0.1);
+}
+
+/* Status Glow */
+.status-glow-backlog { box-shadow: 0 0 15px rgba(71, 85, 105, 0.4); }
+.status-glow-todo { box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); }
+.status-glow-progress { box-shadow: 0 0 15px rgba(245, 158, 11, 0.4); }
+.status-glow-review { box-shadow: 0 0 15px rgba(168, 85, 247, 0.4); }
+.status-glow-done { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+
+/* Card Hover Effects */
+.card-hover {
+  transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+}
+
+.card-hover:hover {
+  transform: translateY(-4px);
+}
+
+/* Drag Styles */
+.dragging {
+  opacity: 0.8;
+  transform: rotate(2deg) scale(1.02);
+  box-shadow: var(--shadow-lg), var(--shadow-glow);
+}
+
+/* Column Drop Zone */
+.drop-zone-active {
+  border: 2px dashed var(--aurora-start);
+  background: var(--glow-primary);
+}
+
+/* Remote Cursor */
+.remote-cursor {
+  position: fixed;
+  pointer-events: none;
+  z-index: var(--z-cursor);
+  transition: transform 50ms linear;
+}
+
+.cursor-pointer {
+  width: 20px;
+  height: 20px;
+}
+
+.cursor-label {
+  position: absolute;
+  top: 20px;
+  left: 10px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  color: white;
+}
+
+/* Typing Indicator */
+.typing-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  background: var(--text-lunar);
+  border-radius: 50%;
+  animation: typing-bounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0s; }
+
+@keyframes typing-bounce {
+  0%, 80%, 100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Pulse Animation */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-pulse-slow {
+  animation: pulse 2s infinite;
+}
+
+/* Shimmer Loading */
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--nebula-surface) 0%,
+    var(--nebula-elevated) 50%,
+    var(--nebula-surface) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Fade In Animation */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn var(--transition-normal) ease-out;
+}
+
+/* Slide Up Animation */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUp var(--transition-normal) ease-out;
+}
+
+/* Scale In Animation */
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-scale-in {
+  animation: scaleIn var(--transition-normal) ease-out;
+}
+
+/* Progress Bar */
+.progress-bar {
+  height: 4px;
+  background: var(--nebula-elevated);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--aurora-start), var(--aurora-mid));
+  border-radius: var(--radius-full);
+  transition: width var(--transition-slow);
+}
+
+/* Badge Styles */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.badge-task { background: rgba(59, 130, 246, 0.2); color: var(--type-task); }
+.badge-story { background: rgba(16, 185, 129, 0.2); color: var(--type-story); }
+.badge-bug { background: rgba(239, 68, 68, 0.2); color: var(--type-bug); }
+.badge-epic { background: rgba(139, 92, 246, 0.2); color: var(--type-epic); }
+
+.badge-low { background: rgba(34, 197, 94, 0.2); color: var(--priority-low); }
+.badge-medium { background: rgba(245, 158, 11, 0.2); color: var(--priority-medium); }
+.badge-high { background: rgba(249, 115, 22, 0.2); color: var(--priority-high); }
+.badge-urgent { background: rgba(239, 68, 68, 0.2); color: var(--priority-urgent); }
+
+/* Tooltip */
+.tooltip {
+  position: relative;
+}
+
+.tooltip-content {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  background: var(--nebula-elevated);
+  color: var(--text-stellar);
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: all var(--transition-fast);
+  z-index: 50;
+}
+
+.tooltip:hover .tooltip-content {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+/* Modal Overlay */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(4px);
+  z-index: var(--z-modal);
+}
+
+/* Toast Notification */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  padding: 14px 20px;
+  background: var(--nebula-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-toast);
+}
+
+.toast-success { border-left: 3px solid var(--success); }
+.toast-error { border-left: 3px solid var(--danger); }
+.toast-warning { border-left: 3px solid var(--warning); }
+.toast-info { border-left: 3px solid var(--info); }
+
+/* Connection Status */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.status-connected { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.status-disconnected { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.status-connecting { background: var(--warning); animation: pulse 1s infinite; }
+
+/* Select / Dropdown Styling */
+select {
+  background-color: #1a1a25 !important;
+  background-color: var(--nebula-surface, #1a1a25) !important;
+  color: #ffffff !important;
+  color: var(--text-stellar, #ffffff) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.1)) !important;
+  border-radius: 6px !important;
+  padding: 8px 32px 8px 12px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  min-height: 40px !important;
+}
+
+select:focus {
+  outline: none !important;
+  border-color: #6366f1 !important;
+  border-color: var(--aurora-start, #6366f1) !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2) !important;
+}
+
+select option {
+  background-color: #1a1a25;
+  background-color: var(--nebula-surface, #1a1a25);
+  color: #ffffff;
+  color: var(--text-stellar, #ffffff);
+  padding: 10px 12px;
+  font-weight: 500;
+}
+
+[data-theme="light"] select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+[data-theme="light"] select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Input Styling */
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+textarea {
+  background-color: #12121a !important;
+  background-color: var(--nebula-deep, #12121a) !important;
+  color: #ffffff !important;
+  color: var(--text-stellar, #ffffff) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.1)) !important;
+  border-radius: 6px !important;
+  min-height: 40px !important;
+  padding: 8px 12px;
+  font-size: 14px !important;
+}
+
+/* Allow component-level padding overrides for inputs with icons */
+input.pl-10 { padding-left: 2.5rem !important; }
+input.pr-10 { padding-right: 2.5rem !important; }
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):focus,
+textarea:focus {
+  border-color: #6366f1 !important;
+  border-color: var(--aurora-start, #6366f1) !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2) !important;
+  outline: none !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b !important;
+  color: var(--text-cosmic-dust, #64748b) !important;
+}
+
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+[data-theme="light"] textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+[data-theme="light"] input::placeholder,
+[data-theme="light"] textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Date input specific styling */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
+
+[data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0);
+}
+
+/* ========================================
+   LIGHT THEME OVERRIDES
+   Tailwind @theme inline compiles to static values,
+   so we need explicit CSS overrides for light mode
+   ======================================== */
+
+/* Root level - override CSS variables - use :root for highest specificity */
+:root[data-theme="light"] {
+  --nebula-void: #f8fafc !important;
+  --nebula-deep: #f1f5f9 !important;
+  --nebula-surface: #ffffff !important;
+  --nebula-elevated: #ffffff !important;
+  --nebula-hover: #e2e8f0 !important;
+  --text-stellar: #0f172a !important;
+  --text-lunar: #475569 !important;
+  --text-cosmic-dust: #64748b !important;
+  --text-dim: #94a3b8 !important;
+  --border-subtle: rgba(0, 0, 0, 0.05) !important;
+  --border-default: rgba(0, 0, 0, 0.1) !important;
+  --border-strong: rgba(0, 0, 0, 0.15) !important;
+  color-scheme: light !important;
+}
+
+/* Force body background - multiple selectors for specificity */
+:root[data-theme="light"] body,
+html[data-theme="light"] body,
+[data-theme="light"] body {
+  background: #f8fafc !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* Override all elements with nebula backgrounds */
+[data-theme="light"] [class*="bg-nebula-void"] {
+  background-color: #f8fafc !important;
+}
+
+[data-theme="light"] [class*="bg-nebula-deep"] {
+  background-color: #f1f5f9 !important;
+}
+
+[data-theme="light"] [class*="bg-nebula-surface"] {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] [class*="bg-nebula-elevated"] {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] [class*="bg-nebula-hover"] {
+  background-color: #e2e8f0 !important;
+}
+
+/* Override all elements with text colors */
+[data-theme="light"] [class*="text-text-stellar"] {
+  color: #0f172a !important;
+}
+
+[data-theme="light"] [class*="text-text-lunar"] {
+  color: #475569 !important;
+}
+
+[data-theme="light"] [class*="text-text-dim"] {
+  color: #94a3b8 !important;
+}
+
+[data-theme="light"] [class*="text-text-cosmic"] {
+  color: #64748b !important;
+}
+
+/* Aurora colors for light theme */
+[data-theme="light"] [class*="text-aurora-start"] {
+  color: #4f46e5 !important;
+}
+
+/* Aurora background with opacity - make it subtle in light mode */
+/* Target both escaped and unescaped versions of the class */
+[data-theme="light"] .bg-aurora-start\/10,
+[data-theme="light"] .bg-aurora-start\/20,
+[data-theme="light"] [class*="bg-aurora-start/"] {
+  background-color: rgba(79, 70, 229, 0.08) !important;
+}
+
+/* Solid aurora background */
+[data-theme="light"] .bg-aurora-start {
+  background-color: #4f46e5 !important;
+}
+
+/* Sidebar active button - light mode */
+[data-theme="light"] aside button {
+  background-color: transparent !important;
+}
+
+[data-theme="light"] aside button.bg-aurora-start\/20,
+[data-theme="light"] aside button[class*="aurora"] {
+  background-color: rgba(79, 70, 229, 0.08) !important;
+  color: #4f46e5 !important;
+}
+
+/* Quick filter buttons - light mode - target rounded-full buttons in filter area */
+[data-theme="light"] .rounded-full.bg-aurora-start\/20,
+[data-theme="light"] button.rounded-full[class*="aurora"] {
+  background-color: rgba(79, 70, 229, 0.1) !important;
+  color: #4f46e5 !important;
+  border: 1px solid rgba(79, 70, 229, 0.2) !important;
+}
+
+/* Border overrides */
+[data-theme="light"] [class*="border-"][class*="border-subtle"],
+[data-theme="light"] [class*="border-"][class*="var(--border-subtle)"] {
+  border-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="light"] [class*="border-"][class*="border-default"],
+[data-theme="light"] [class*="border-"][class*="var(--border-default)"] {
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Glass effects for light theme */
+[data-theme="light"] .glass {
+  background: rgba(255, 255, 255, 0.8) !important;
+  border-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="light"] .glass-strong {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Sidebar for light theme */
+[data-theme="light"] aside,
+[data-theme="light"] [class*="sidebar"] {
+  background-color: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Header for light theme */
+[data-theme="light"] header {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Card styling handled via inline styles in components */
+
+/* Column backgrounds for light theme */
+[data-theme="light"] [class*="column"],
+[data-theme="light"] [class*="Column"] {
+  background-color: #f8fafc !important;
+}
+
+/* Modal styling for light theme */
+[data-theme="light"] .modal-overlay {
+  background: rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Scrollbar for light theme */
+[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #f1f5f9 !important;
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1 !important;
+  border-color: #f1f5f9 !important;
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8 !important;
+}
+
+/* Main app container */
+[data-theme="light"] #__next,
+[data-theme="light"] main,
+[data-theme="light"] .h-screen {
+  background-color: #f8fafc !important;
+}
+
+/* Filter bar */
+[data-theme="light"] [class*="filter"],
+[data-theme="light"] [class*="Filter"] {
+  background-color: rgba(255, 255, 255, 0.8) !important;
+}
+
+/* Task modal background */
+[data-theme="light"] [class*="modal"],
+[data-theme="light"] [class*="Modal"] {
+  background-color: #ffffff !important;
+}
+
+/* Tooltip and popover backgrounds */
+[data-theme="light"] [class*="tooltip"],
+[data-theme="light"] [class*="popover"] {
+  background-color: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Badge backgrounds stay colorful but with light-friendly colors */
+[data-theme="light"] .badge {
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+/* Aurora gradient - keep it for accents */
+[data-theme="light"] .aurora-gradient {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed, #db2777) !important;
+}
+
+/* Ensure all divs with explicit dark backgrounds get overridden */
+[data-theme="light"] div[style*="background"] {
+  /* Allow inline styles to be overridden by adding specificity */
 }
