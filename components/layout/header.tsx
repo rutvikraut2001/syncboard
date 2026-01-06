@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import { Search, Plus, Wifi, WifiOff, Loader2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Search, Plus, Wifi, WifiOff, Loader2, LogOut, User, ChevronDown } from 'lucide-react';
+import { useSession, signOut } from 'next-auth/react';
 import { Button, Input } from '@/components/ui';
-import { AvatarStack } from '@/components/ui/avatar';
+import { Avatar, AvatarStack } from '@/components/ui/avatar';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useBoardStore } from '@/stores/board-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -13,12 +14,27 @@ import { generateAvatarUrl, debounce } from '@/lib/utils';
 
 export function Header() {
   const [searchValue, setSearchValue] = useState('');
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const { data: session } = useSession();
 
   const { onlineUsers, setFilter } = useBoardStore();
   const { connectionStatus, openCreateTaskModal, theme } = useUIStore();
-  const { boardId } = useUserStore();
+  const { boardId, username } = useUserStore();
   const isDark = theme === 'dark';
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Debounced search
   useEffect(() => {
@@ -131,13 +147,91 @@ export function Header() {
         </div>
       </div>
 
-      {/* Right: Users + Theme + Create */}
+      {/* Right: Users + Theme + User Menu + Create */}
       <div className="flex items-center gap-4">
         {/* Online Users */}
         {avatars.length > 0 && <AvatarStack avatars={avatars} max={5} />}
 
         {/* Theme Toggle */}
         <ThemeToggle />
+
+        {/* User Menu */}
+        <div className="relative" ref={userMenuRef}>
+          <button
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors hover:bg-nebula-elevated"
+          >
+            <Avatar
+              src={session?.user?.image || generateAvatarUrl(session?.user?.name || username || '')}
+              name={session?.user?.name || username || 'User'}
+              size="sm"
+            />
+            <span className="text-sm font-medium text-text-stellar hidden md:inline">
+              {session?.user?.name || username || 'Guest'}
+            </span>
+            <ChevronDown className="w-4 h-4 text-text-lunar" />
+          </button>
+
+          <AnimatePresence>
+            {showUserMenu && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="absolute right-0 top-full mt-2 w-64 rounded-lg shadow-xl border overflow-hidden z-50"
+                style={{
+                  backgroundColor: isDark ? '#1e1e2e' : '#ffffff',
+                  borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+                }}
+              >
+                {/* User Info */}
+                <div className="p-4 border-b" style={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }}>
+                  <div className="flex items-center gap-3">
+                    <Avatar
+                      src={session?.user?.image || generateAvatarUrl(session?.user?.name || username || '')}
+                      name={session?.user?.name || username || 'User'}
+                      size="md"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-text-stellar truncate">
+                        {session?.user?.name || username || 'Guest'}
+                      </p>
+                      {session?.user?.email && (
+                        <p className="text-xs text-text-dim truncate">
+                          {session.user.email}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Menu Items */}
+                <div className="p-2">
+                  {session ? (
+                    <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        signOut({ callbackUrl: '/login' });
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors hover:bg-danger/10 text-danger"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  ) : (
+                    <a
+                      href="/login"
+                      className="w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors hover:bg-aurora-start/10 text-aurora-start"
+                    >
+                      <User className="w-4 h-4" />
+                      <span>Sign In</span>
+                    </a>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* Create Task Button */}
         <Button

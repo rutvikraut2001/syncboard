@@ -10,6 +10,7 @@ export interface SocketAuth {
   username: string;
   boardId: string;
   avatar: string;
+  userId?: string; // Optional - set when user is authenticated
 }
 
 export function connectBoardSocket(auth: SocketAuth): Socket {

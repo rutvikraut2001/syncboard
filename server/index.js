@@ -2,9 +2,20 @@ import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import { v4 as uuidv4 } from "uuid";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
+import 'dotenv/config';
+
+const { Pool } = pg;
 
 const app = express();
 const server = http.createServer(app);
+
+// Prisma 7 requires adapter pattern
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const adapter = new PrismaPg(pool);
+const prisma = new PrismaClient({ adapter });
 
 const io = new Server(server, {
   cors: {
@@ -15,260 +26,214 @@ const io = new Server(server, {
   pingInterval: 25000,
 });
 
-// Static files handled by Next.js
+// Ephemeral in-memory data (real-time presence only)
+const onlineUsers = new Map(); // socketId -> userData
+const cursorPositions = new Map(); // socketId -> position
+const boardUsers = new Map(); // boardId -> Set<socketId>
+const boardActivity = new Map(); // boardId -> activity[] (last 100)
 
-// In-memory data store
-const boards = new Map();
-const users = new Map();
-const cursorPositions = new Map();
+// Column ID mapping (frontend uses lowercase, DB uses IDs)
+const COLUMNS = [
+  { id: "backlog", title: "Backlog", color: "#64748b", wip: null },
+  { id: "todo", title: "To Do", color: "#3b82f6", wip: null },
+  { id: "in-progress", title: "In Progress", color: "#f59e0b", wip: 5 },
+  { id: "review", title: "In Review", color: "#8b5cf6", wip: 3 },
+  { id: "done", title: "Done", color: "#22c55e", wip: null },
+];
 
-function generateTaskKey(board) {
-  board.taskCounter = (board.taskCounter || 0) + 1;
-  const prefix =
-    board.id
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .substring(0, 4) || "TASK";
-  return `${prefix}-${board.taskCounter}`;
+// Type mappings
+const typeMap = { task: "TASK", bug: "BUG", story: "STORY", epic: "EPIC" };
+const reverseTypeMap = { TASK: "task", BUG: "bug", STORY: "story", EPIC: "epic" };
+const priorityMap = { low: "LOW", medium: "MEDIUM", high: "HIGH", urgent: "CRITICAL", critical: "CRITICAL" };
+const reversePriorityMap = { LOW: "low", MEDIUM: "medium", HIGH: "high", CRITICAL: "urgent" };
+
+function getRandomColor() {
+  const colors = [
+    "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e",
+    "#14b8a6", "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6",
+    "#a855f7", "#d946ef", "#ec4899", "#f43f5e",
+  ];
+  return colors[Math.floor(Math.random() * colors.length)];
 }
 
-function createBoard(boardId) {
-  const board = {
-    id: boardId,
-    taskCounter: 0,
-    columns: [
-      { id: "backlog", title: "Backlog", color: "#64748b", wip: null },
-      { id: "todo", title: "To Do", color: "#3b82f6", wip: null },
-      { id: "in-progress", title: "In Progress", color: "#f59e0b", wip: 5 },
-      { id: "review", title: "In Review", color: "#8b5cf6", wip: 3 },
-      { id: "done", title: "Done", color: "#22c55e", wip: null },
-    ],
-    tasks: [],
-    users: new Set(),
-    activity: [],
-    sprints: [
-      {
-        id: "sprint-1",
-        name: "Sprint 1",
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-        active: true,
-      },
-    ],
-    createdAt: new Date(),
+// Transform database task to frontend format
+function transformTask(dbTask, columns) {
+  if (!dbTask) return null;
+
+  const column = columns.find(c => c.id === dbTask.columnId);
+  const columnName = column ? column.title.toLowerCase().replace(/ /g, "-").replace("to-do", "todo").replace("in-review", "review") : "todo";
+
+  return {
+    id: dbTask.id,
+    key: dbTask.key,
+    title: dbTask.title,
+    description: dbTask.description || "",
+    column: columnName,
+    priority: reversePriorityMap[dbTask.priority] || "medium",
+    type: reverseTypeMap[dbTask.type] || "task",
+    assignee: dbTask.assignee?.name || null,
+    reporter: dbTask.reporter?.name || "Unknown",
+    createdBy: dbTask.creator?.name || "Unknown",
+    createdAt: dbTask.createdAt.toISOString(),
+    updatedAt: dbTask.updatedAt.toISOString(),
+    dueDate: dbTask.dueDate ? dbTask.dueDate.toISOString().split("T")[0] : null,
+    storyPoints: dbTask.storyPoints,
+    labels: dbTask.taskLabels?.map(tl => tl.label.name) || [],
+    watchers: dbTask.watchers?.map(w => w.user.name) || [],
+    subtasks: dbTask.subtasks?.map(s => ({
+      id: s.id,
+      title: s.title,
+      completed: s.completed,
+      createdAt: s.createdAt.toISOString(),
+    })) || [],
+    comments: dbTask.comments?.map(c => ({
+      id: c.id,
+      userId: c.authorId,
+      username: c.author?.name || "Unknown",
+      avatar: c.author?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.author?.name}`,
+      content: c.content,
+      timestamp: c.createdAt.toISOString(),
+    })) || [],
+    history: dbTask.history?.map(h => ({
+      field: h.field || "",
+      from: h.oldValue,
+      to: h.newValue,
+      user: h.user?.name || "Unknown",
+      timestamp: h.createdAt.toISOString(),
+    })) || [],
+    sprint: dbTask.sprint,
   };
+}
 
-  if (boardId === "demo-board") {
-    board.taskCounter = 5;
-    const now = new Date();
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+// Get or create board
+async function getOrCreateBoard(slug) {
+  let board = await prisma.board.findUnique({
+    where: { slug },
+    include: {
+      columns: { orderBy: { position: "asc" } },
+    },
+  });
 
-    board.tasks = [
-      {
-        id: uuidv4(),
-        key: "DEMO-1",
-        title: "Setup project infrastructure",
-        description:
-          "Configure build tools, linting, and CI/CD pipeline for the project",
-        column: "done",
-        priority: "high",
-        type: "task",
-        assignee: null,
-        reporter: "System",
-        createdBy: "System",
-        createdAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
-        updatedAt: yesterday,
-        dueDate: yesterday.toISOString().split("T")[0],
-        storyPoints: 5,
-        labels: ["infrastructure", "setup"],
-        watchers: [],
-        subtasks: [
-          { id: uuidv4(), title: "Configure ESLint", completed: true },
-          { id: uuidv4(), title: "Setup CI pipeline", completed: true },
-          { id: uuidv4(), title: "Add deployment scripts", completed: true },
-        ],
-        comments: [
-          {
-            id: uuidv4(),
-            userId: "system",
-            username: "System",
-            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=System",
-            content: "Project setup completed successfully!",
-            timestamp: yesterday,
-          },
-        ],
-        history: [
-          {
-            field: "status",
-            from: "To Do",
-            to: "In Progress",
-            user: "System",
-            timestamp: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
-          },
-          {
-            field: "status",
-            from: "In Progress",
-            to: "Done",
-            user: "System",
-            timestamp: yesterday,
-          },
-        ],
-        sprint: "sprint-1",
-      },
-      {
-        id: uuidv4(),
-        key: "DEMO-2",
-        title: "Implement user authentication",
-        description:
-          "Add JWT-based authentication with login, register, and password reset functionality",
-        column: "in-progress",
-        priority: "urgent",
-        type: "story",
-        assignee: null,
-        reporter: "System",
-        createdBy: "System",
-        createdAt: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
-        dueDate: tomorrow.toISOString().split("T")[0],
-        storyPoints: 8,
-        labels: ["feature", "security"],
-        watchers: [],
-        subtasks: [
-          { id: uuidv4(), title: "Create login form", completed: true },
-          { id: uuidv4(), title: "Implement JWT tokens", completed: true },
-          { id: uuidv4(), title: "Add password reset", completed: false },
-          { id: uuidv4(), title: "Write unit tests", completed: false },
-        ],
-        comments: [],
-        history: [
-          {
-            field: "status",
-            from: "Backlog",
-            to: "To Do",
-            user: "System",
-            timestamp: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
-          },
-          {
-            field: "status",
-            from: "To Do",
-            to: "In Progress",
-            user: "System",
-            timestamp: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
-          },
-        ],
-        sprint: "sprint-1",
-      },
-      {
-        id: uuidv4(),
-        key: "DEMO-3",
-        title: "Fix memory leak in dashboard",
-        description:
-          "Memory usage increases over time when dashboard is open. Investigate and fix the leak.",
-        column: "review",
-        priority: "high",
-        type: "bug",
-        assignee: null,
-        reporter: "System",
-        createdBy: "System",
-        createdAt: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
-        dueDate: now.toISOString().split("T")[0],
-        storyPoints: 3,
-        labels: ["bug", "performance"],
-        watchers: [],
-        subtasks: [],
-        comments: [
-          {
-            id: uuidv4(),
-            userId: "system",
-            username: "System",
-            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=System",
-            content:
-              "Found the issue - event listeners not being cleaned up properly",
-            timestamp: new Date(now.getTime() - 12 * 60 * 60 * 1000),
-          },
-        ],
-        history: [],
-        sprint: "sprint-1",
-      },
-      {
-        id: uuidv4(),
-        key: "DEMO-4",
-        title: "Design system documentation",
-        description:
-          "Create comprehensive documentation for the component library and design tokens",
-        column: "todo",
-        priority: "medium",
-        type: "task",
-        assignee: null,
-        reporter: "System",
-        createdBy: "System",
-        createdAt: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
-        dueDate: nextWeek.toISOString().split("T")[0],
-        storyPoints: 5,
-        labels: ["documentation"],
-        watchers: [],
-        subtasks: [
-          { id: uuidv4(), title: "Document color palette", completed: false },
-          { id: uuidv4(), title: "Document typography", completed: false },
-          { id: uuidv4(), title: "Document components", completed: false },
-        ],
-        comments: [],
-        history: [],
-        sprint: "sprint-1",
-      },
-      {
-        id: uuidv4(),
-        key: "DEMO-5",
-        title: "Implement real-time notifications",
-        description:
-          "Add WebSocket-based notifications for task updates, mentions, and assignments",
-        column: "backlog",
-        priority: "low",
-        type: "story",
-        assignee: null,
-        reporter: "System",
-        createdBy: "System",
-        createdAt: now,
-        dueDate: null,
-        storyPoints: 13,
-        labels: ["feature", "enhancement"],
-        watchers: [],
-        subtasks: [],
-        comments: [],
-        history: [],
-        sprint: null,
-      },
-    ];
+  if (!board) {
+    // Create a system user if needed for board creation
+    let systemUser = await prisma.user.findUnique({
+      where: { email: "system@syncboard.local" },
+    });
 
-    board.activity.push({
-      id: uuidv4(),
-      type: "board_created",
-      user: "System",
-      message: "Demo board initialized with sample tasks",
-      timestamp: new Date(),
+    if (!systemUser) {
+      systemUser = await prisma.user.create({
+        data: {
+          email: "system@syncboard.local",
+          name: "System",
+          passwordHash: "not-a-real-password",
+          color: "#6366f1",
+        },
+      });
+    }
+
+    board = await prisma.board.create({
+      data: {
+        name: slug === "demo" ? "Demo Board" : slug,
+        slug,
+        keyPrefix: slug.toUpperCase().substring(0, 4) || "TASK",
+        ownerId: systemUser.id,
+        columns: {
+          create: COLUMNS.map((col, index) => ({
+            title: col.title,
+            color: col.color,
+            position: index,
+            wip: col.wip,
+          })),
+        },
+      },
+      include: {
+        columns: { orderBy: { position: "asc" } },
+      },
+    });
+
+    console.log(`[BOARD] Created: ${slug}`);
+  }
+
+  return board;
+}
+
+// Get board tasks
+async function getBoardTasks(boardId) {
+  return prisma.task.findMany({
+    where: { boardId },
+    include: {
+      assignee: { select: { id: true, name: true, avatar: true, color: true } },
+      reporter: { select: { id: true, name: true, avatar: true } },
+      creator: { select: { id: true, name: true } },
+      subtasks: { orderBy: { position: "asc" } },
+      comments: {
+        include: { author: { select: { id: true, name: true, avatar: true } } },
+        orderBy: { createdAt: "desc" },
+      },
+      history: {
+        include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+      },
+      watchers: {
+        include: { user: { select: { id: true, name: true } } },
+      },
+      taskLabels: { include: { label: true } },
+      column: true,
+    },
+    orderBy: { position: "asc" },
+  });
+}
+
+// Get or create user by name (for backwards compatibility with username-only auth)
+async function getOrCreateUserByName(username) {
+  // First try to find by name
+  let user = await prisma.user.findFirst({
+    where: { name: username },
+  });
+
+  if (!user) {
+    // Create a temporary user with a generated email
+    const email = `${username.toLowerCase().replace(/\s+/g, ".")}@temp.syncboard.local`;
+    user = await prisma.user.create({
+      data: {
+        email,
+        name: username,
+        passwordHash: "temp-user-no-password",
+        color: getRandomColor(),
+        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${username}`,
+      },
     });
   }
 
-  console.log(`[BOARD] Created: ${boardId}`);
-  return board;
+  return user;
 }
 
 const boardNamespace = io.of("/boards");
 
-boardNamespace.use((socket, next) => {
-  const { username, avatar, boardId } = socket.handshake.auth;
+boardNamespace.use(async (socket, next) => {
+  const { username, userId, avatar, boardId } = socket.handshake.auth;
 
-  if (!username || !boardId) {
-    return next(new Error("Username and Board ID are required"));
+  if (!boardId) {
+    return next(new Error("Board ID is required"));
+  }
+
+  // Support both authenticated (userId) and anonymous (username) connections
+  let user;
+  if (userId) {
+    user = await prisma.user.findUnique({ where: { id: userId } });
+  } else if (username) {
+    user = await getOrCreateUserByName(username);
+  }
+
+  if (!user) {
+    return next(new Error("User not found or username required"));
   }
 
   socket.userData = {
-    id: uuidv4(),
-    username,
-    avatar:
-      avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${username}`,
-    color: getRandomColor(),
+    id: user.id,
+    username: user.name,
+    avatar: avatar || user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.name}`,
+    color: user.color || getRandomColor(),
     boardId,
     joinedAt: new Date(),
   };
@@ -276,37 +241,50 @@ boardNamespace.use((socket, next) => {
   next();
 });
 
-boardNamespace.on("connection", (socket) => {
+boardNamespace.on("connection", async (socket) => {
   const { userData } = socket;
   const { boardId } = userData;
 
-  users.set(socket.id, userData);
+  onlineUsers.set(socket.id, userData);
 
-  const isNewBoard = !boards.has(boardId);
-  if (isNewBoard) {
-    boards.set(boardId, createBoard(boardId));
+  // Get or create board
+  const board = await getOrCreateBoard(boardId);
+  const columns = board.columns;
+
+  // Track board users
+  if (!boardUsers.has(boardId)) {
+    boardUsers.set(boardId, new Set());
   }
+  boardUsers.get(boardId).add(socket.id);
 
-  const board = boards.get(boardId);
-  board.users.add(socket.id);
-
-  console.log(
-    `[CONNECT] ${userData.username} -> ${boardId} (${
-      isNewBoard ? "new" : "existing"
-    }, ${board.tasks.length} tasks)`
-  );
+  console.log(`[CONNECT] ${userData.username} -> ${boardId}`);
 
   socket.join(boardId);
 
+  // Get tasks from database
+  const dbTasks = await getBoardTasks(board.id);
+  const tasks = dbTasks.map(t => transformTask(t, columns));
+
+  // Format columns for frontend
+  const frontendColumns = columns.map(c => ({
+    id: c.title.toLowerCase().replace(/ /g, "-").replace("to-do", "todo").replace("in-review", "review"),
+    title: c.title,
+    color: c.color,
+    wip: c.wip,
+  }));
+
+  // Get activity from memory (ephemeral)
+  const activity = boardActivity.get(boardId) || [];
+
   socket.emit("board:init", {
-    columns: board.columns,
-    tasks: board.tasks,
-    activity: board.activity.slice(-50),
-    sprints: board.sprints,
+    columns: frontendColumns,
+    tasks,
+    activity: activity.slice(-50),
+    sprints: [],
   });
 
-  const onlineUsers = getOnlineUsers(boardId);
-  socket.emit("users:online", onlineUsers);
+  const onlineUsersList = getOnlineUsersList(boardId);
+  socket.emit("users:online", onlineUsersList);
 
   socket.to(boardId).emit("user:joined", userData);
 
@@ -317,333 +295,497 @@ boardNamespace.on("connection", (socket) => {
   });
 
   // Task events
-  socket.on("task:create", (taskData, callback) => {
-    const task = {
-      id: uuidv4(),
-      key: generateTaskKey(board),
-      title: taskData.title,
-      description: taskData.description || "",
-      column: taskData.column || "todo",
-      priority: taskData.priority || "medium",
-      type: taskData.type || "task",
-      assignee: taskData.assignee || null,
-      reporter: userData.username,
-      createdBy: userData.username,
-      createdAt: new Date(),
-      dueDate: taskData.dueDate || null,
-      storyPoints: taskData.storyPoints || null,
-      labels: taskData.labels || [],
-      watchers: taskData.assignee ? [taskData.assignee] : [],
-      subtasks: [],
-      comments: [],
-      history: [],
-      sprint: taskData.sprint || null,
-    };
+  socket.on("task:create", async (taskData, callback) => {
+    try {
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
 
-    board.tasks.push(task);
-    boardNamespace.to(boardId).emit("task:created", task);
+      if (!board) {
+        if (callback) callback({ success: false, error: "Board not found" });
+        return;
+      }
 
-    addActivity(boardId, {
-      type: "task_created",
-      user: userData.username,
-      message: `${userData.username} created ${task.key}: "${task.title}"`,
-      taskKey: task.key,
-    });
+      // Get column ID from name
+      const columnName = taskData.column || "todo";
+      const column = board.columns.find(c =>
+        c.title.toLowerCase().replace(/ /g, "-").replace("to-do", "todo").replace("in-review", "review") === columnName
+      );
 
-    // Notify watchers
-    if (task.assignee && task.assignee !== userData.username) {
-      notifyUser(boardId, task.assignee, {
-        type: "assignment",
-        title: "Task Assigned",
-        message: `${userData.username} assigned you to ${task.key}`,
+      if (!column) {
+        if (callback) callback({ success: false, error: "Column not found" });
+        return;
+      }
+
+      // Increment task counter
+      const updatedBoard = await prisma.board.update({
+        where: { id: board.id },
+        data: { taskCounter: { increment: 1 } },
+      });
+
+      const taskKey = `${board.keyPrefix}-${updatedBoard.taskCounter}`;
+
+      // Get or create assignee user
+      let assigneeId = null;
+      if (taskData.assignee) {
+        const assigneeUser = await getOrCreateUserByName(taskData.assignee);
+        assigneeId = assigneeUser.id;
+      }
+
+      const dbTask = await prisma.task.create({
+        data: {
+          boardId: board.id,
+          columnId: column.id,
+          key: taskKey,
+          title: taskData.title,
+          description: taskData.description || "",
+          type: typeMap[taskData.type] || "TASK",
+          priority: priorityMap[taskData.priority] || "MEDIUM",
+          assigneeId,
+          reporterId: userData.id,
+          creatorId: userData.id,
+          dueDate: taskData.dueDate ? new Date(taskData.dueDate) : null,
+          storyPoints: taskData.storyPoints || null,
+          sprint: taskData.sprint || null,
+        },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: true,
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } } },
+          history: { include: { user: { select: { id: true, name: true } } } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      // Add creator as watcher
+      await prisma.taskWatcher.create({
+        data: { taskId: dbTask.id, userId: userData.id },
+      });
+
+      // Create history entry
+      await prisma.historyEntry.create({
+        data: {
+          taskId: dbTask.id,
+          userId: userData.id,
+          action: "created",
+          field: "task",
+          newValue: dbTask.title,
+        },
+      });
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:created", task);
+
+      addActivity(boardId, {
+        type: "task_created",
+        user: userData.username,
+        message: `${userData.username} created ${task.key}: "${task.title}"`,
         taskKey: task.key,
       });
-    }
 
-    if (callback) callback({ success: true, task });
+      if (callback) callback({ success: true, task });
+    } catch (error) {
+      console.error("[TASK:CREATE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
+    }
   });
 
-  socket.on("task:update", (updates, callback) => {
-    const taskIndex = board.tasks.findIndex((t) => t.id === updates.id);
-
-    if (taskIndex === -1) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
-    }
-
-    const oldTask = { ...board.tasks[taskIndex] };
-    const changes = [];
-
-    // Track changes for history
-    if (updates.column && oldTask.column !== updates.column) {
-      const oldCol = board.columns.find((c) => c.id === oldTask.column)?.title;
-      const newCol = board.columns.find((c) => c.id === updates.column)?.title;
-      changes.push({
-        field: "status",
-        from: oldCol,
-        to: newCol,
-        user: userData.username,
-        timestamp: new Date(),
+  socket.on("task:update", async (updates, callback) => {
+    try {
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
       });
-    }
-    if (updates.priority && oldTask.priority !== updates.priority) {
-      changes.push({
-        field: "priority",
-        from: oldTask.priority,
-        to: updates.priority,
-        user: userData.username,
-        timestamp: new Date(),
-      });
-    }
-    if (
-      updates.assignee !== undefined &&
-      oldTask.assignee !== updates.assignee
-    ) {
-      changes.push({
-        field: "assignee",
-        from: oldTask.assignee || "Unassigned",
-        to: updates.assignee || "Unassigned",
-        user: userData.username,
-        timestamp: new Date(),
-      });
-    }
-    if (
-      updates.storyPoints !== undefined &&
-      oldTask.storyPoints !== updates.storyPoints
-    ) {
-      changes.push({
-        field: "storyPoints",
-        from: oldTask.storyPoints,
-        to: updates.storyPoints,
-        user: userData.username,
-        timestamp: new Date(),
-      });
-    }
-    if (updates.dueDate !== undefined && oldTask.dueDate !== updates.dueDate) {
-      changes.push({
-        field: "dueDate",
-        from: oldTask.dueDate,
-        to: updates.dueDate,
-        user: userData.username,
-        timestamp: new Date(),
-      });
-    }
 
-    const updatedTask = {
-      ...oldTask,
-      ...updates,
-      updatedAt: new Date(),
-      history: [...(oldTask.history || []), ...changes],
-    };
+      const currentTask = await prisma.task.findUnique({
+        where: { id: updates.id },
+        include: { column: true, assignee: true },
+      });
 
-    // Add new assignee to watchers
-    if (updates.assignee && !updatedTask.watchers.includes(updates.assignee)) {
-      updatedTask.watchers = [...updatedTask.watchers, updates.assignee];
+      if (!currentTask) {
+        if (callback) callback({ success: false, error: "Task not found" });
+        return;
+      }
+
+      const updateData = {};
+      const historyEntries = [];
+
+      // Handle column change
+      if (updates.column) {
+        const newColumn = board.columns.find(c =>
+          c.title.toLowerCase().replace(/ /g, "-").replace("to-do", "todo").replace("in-review", "review") === updates.column
+        );
+        if (newColumn && newColumn.id !== currentTask.columnId) {
+          updateData.columnId = newColumn.id;
+          historyEntries.push({
+            field: "status",
+            oldValue: currentTask.column.title,
+            newValue: newColumn.title,
+          });
+        }
+      }
+
+      // Handle other updates
+      if (updates.title !== undefined && updates.title !== currentTask.title) {
+        updateData.title = updates.title;
+        historyEntries.push({ field: "title", oldValue: currentTask.title, newValue: updates.title });
+      }
+
+      if (updates.description !== undefined && updates.description !== currentTask.description) {
+        updateData.description = updates.description;
+      }
+
+      if (updates.type !== undefined) {
+        const newType = typeMap[updates.type];
+        if (newType && newType !== currentTask.type) {
+          updateData.type = newType;
+          historyEntries.push({ field: "type", oldValue: reverseTypeMap[currentTask.type], newValue: updates.type });
+        }
+      }
+
+      if (updates.priority !== undefined) {
+        const newPriority = priorityMap[updates.priority];
+        if (newPriority && newPriority !== currentTask.priority) {
+          updateData.priority = newPriority;
+          historyEntries.push({ field: "priority", oldValue: reversePriorityMap[currentTask.priority], newValue: updates.priority });
+        }
+      }
+
+      if (updates.assignee !== undefined) {
+        const oldAssignee = currentTask.assignee?.name || null;
+        if (updates.assignee !== oldAssignee) {
+          if (updates.assignee) {
+            const assigneeUser = await getOrCreateUserByName(updates.assignee);
+            updateData.assigneeId = assigneeUser.id;
+          } else {
+            updateData.assigneeId = null;
+          }
+          historyEntries.push({ field: "assignee", oldValue: oldAssignee || "Unassigned", newValue: updates.assignee || "Unassigned" });
+        }
+      }
+
+      if (updates.dueDate !== undefined) {
+        const newDate = updates.dueDate ? new Date(updates.dueDate) : null;
+        updateData.dueDate = newDate;
+      }
+
+      if (updates.storyPoints !== undefined && updates.storyPoints !== currentTask.storyPoints) {
+        updateData.storyPoints = updates.storyPoints;
+        historyEntries.push({ field: "storyPoints", oldValue: String(currentTask.storyPoints || ""), newValue: String(updates.storyPoints || "") });
+      }
+
+      // Update task
+      const dbTask = await prisma.task.update({
+        where: { id: updates.id },
+        data: updateData,
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: {
+            include: { author: { select: { id: true, name: true, avatar: true } } },
+            orderBy: { createdAt: "desc" },
+          },
+          history: {
+            include: { user: { select: { id: true, name: true } } },
+            orderBy: { createdAt: "desc" },
+          },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      // Create history entries
+      for (const entry of historyEntries) {
+        await prisma.historyEntry.create({
+          data: {
+            taskId: updates.id,
+            userId: userData.id,
+            action: "updated",
+            ...entry,
+          },
+        });
+      }
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+
+      // Activity
+      if (historyEntries.some(h => h.field === "status")) {
+        const statusChange = historyEntries.find(h => h.field === "status");
+        addActivity(boardId, {
+          type: "task_moved",
+          user: userData.username,
+          message: `${userData.username} moved ${task.key} from ${statusChange.oldValue} to ${statusChange.newValue}`,
+          taskKey: task.key,
+        });
+      } else {
+        addActivity(boardId, {
+          type: "task_updated",
+          user: userData.username,
+          message: `${userData.username} updated ${task.key}`,
+          taskKey: task.key,
+        });
+      }
+
+      if (callback) callback({ success: true, task });
+    } catch (error) {
+      console.error("[TASK:UPDATE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    board.tasks[taskIndex] = updatedTask;
-    boardNamespace.to(boardId).emit("task:updated", updatedTask);
-
-    // Activity messages
-    if (oldTask.column !== updates.column && updates.column) {
-      const oldCol = board.columns.find((c) => c.id === oldTask.column)?.title;
-      const newCol = board.columns.find((c) => c.id === updates.column)?.title;
-      addActivity(boardId, {
-        type: "task_moved",
-        user: userData.username,
-        message: `${userData.username} moved ${oldTask.key} from ${oldCol} to ${newCol}`,
-        taskKey: oldTask.key,
-      });
-    } else {
-      addActivity(boardId, {
-        type: "task_updated",
-        user: userData.username,
-        message: `${userData.username} updated ${oldTask.key}`,
-        taskKey: oldTask.key,
-      });
-    }
-
-    // Notify watchers about changes
-    const watchersToNotify = updatedTask.watchers.filter(
-      (w) => w !== userData.username
-    );
-    watchersToNotify.forEach((watcher) => {
-      notifyUser(boardId, watcher, {
-        type: "update",
-        title: "Task Updated",
-        message: `${userData.username} updated ${oldTask.key}`,
-        taskKey: oldTask.key,
-      });
-    });
-
-    // Notify new assignee
-    if (
-      updates.assignee &&
-      updates.assignee !== oldTask.assignee &&
-      updates.assignee !== userData.username
-    ) {
-      notifyUser(boardId, updates.assignee, {
-        type: "assignment",
-        title: "Task Assigned",
-        message: `${userData.username} assigned you to ${oldTask.key}`,
-        taskKey: oldTask.key,
-      });
-    }
-
-    if (callback) callback({ success: true, task: updatedTask });
   });
 
-  socket.on("task:delete", (taskId, callback) => {
-    const taskIndex = board.tasks.findIndex((t) => t.id === taskId);
+  socket.on("task:delete", async (taskId, callback) => {
+    try {
+      const task = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!task) {
+        if (callback) callback({ success: false, error: "Task not found" });
+        return;
+      }
 
-    if (taskIndex === -1) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
+      await prisma.task.delete({ where: { id: taskId } });
+      boardNamespace.to(boardId).emit("task:deleted", taskId);
+
+      addActivity(boardId, {
+        type: "task_deleted",
+        user: userData.username,
+        message: `${userData.username} deleted ${task.key}: "${task.title}"`,
+        taskKey: task.key,
+      });
+
+      if (callback) callback({ success: true });
+    } catch (error) {
+      console.error("[TASK:DELETE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    const deletedTask = board.tasks.splice(taskIndex, 1)[0];
-    boardNamespace.to(boardId).emit("task:deleted", taskId);
-
-    addActivity(boardId, {
-      type: "task_deleted",
-      user: userData.username,
-      message: `${userData.username} deleted ${deletedTask.key}: "${deletedTask.title}"`,
-      taskKey: deletedTask.key,
-    });
-
-    if (callback) callback({ success: true });
   });
 
   // Subtask events
-  socket.on("subtask:add", ({ taskId, title }, callback) => {
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
+  socket.on("subtask:add", async ({ taskId, title }, callback) => {
+    try {
+      const count = await prisma.subtask.count({ where: { taskId } });
+      const subtask = await prisma.subtask.create({
+        data: { taskId, title, position: count },
+      });
+
+      // Get updated task
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
+      const dbTask = await prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } }, orderBy: { createdAt: "desc" } },
+          history: { include: { user: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+
+      if (callback) callback({ success: true, subtask: { id: subtask.id, title: subtask.title, completed: subtask.completed, createdAt: subtask.createdAt.toISOString() } });
+    } catch (error) {
+      console.error("[SUBTASK:ADD] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    const subtask = {
-      id: uuidv4(),
-      title,
-      completed: false,
-      createdAt: new Date(),
-    };
-
-    task.subtasks = task.subtasks || [];
-    task.subtasks.push(subtask);
-    task.updatedAt = new Date();
-
-    boardNamespace.to(boardId).emit("task:updated", task);
-
-    if (callback) callback({ success: true, subtask });
   });
 
-  socket.on("subtask:toggle", ({ taskId, subtaskId }, callback) => {
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
+  socket.on("subtask:toggle", async ({ taskId, subtaskId }, callback) => {
+    try {
+      const subtask = await prisma.subtask.findUnique({ where: { id: subtaskId } });
+      if (!subtask) {
+        if (callback) callback({ success: false, error: "Subtask not found" });
+        return;
+      }
+
+      await prisma.subtask.update({
+        where: { id: subtaskId },
+        data: { completed: !subtask.completed },
+      });
+
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
+      const dbTask = await prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } }, orderBy: { createdAt: "desc" } },
+          history: { include: { user: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+
+      if (callback) callback({ success: true, subtask: { completed: !subtask.completed } });
+    } catch (error) {
+      console.error("[SUBTASK:TOGGLE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    const subtask = task.subtasks?.find((s) => s.id === subtaskId);
-    if (!subtask) {
-      if (callback) callback({ success: false, error: "Subtask not found" });
-      return;
-    }
-
-    subtask.completed = !subtask.completed;
-    task.updatedAt = new Date();
-
-    boardNamespace.to(boardId).emit("task:updated", task);
-
-    if (callback) callback({ success: true, subtask });
   });
 
-  socket.on("subtask:delete", ({ taskId, subtaskId }, callback) => {
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
+  socket.on("subtask:delete", async ({ taskId, subtaskId }, callback) => {
+    try {
+      await prisma.subtask.delete({ where: { id: subtaskId } });
+
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
+      const dbTask = await prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } }, orderBy: { createdAt: "desc" } },
+          history: { include: { user: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+
+      if (callback) callback({ success: true });
+    } catch (error) {
+      console.error("[SUBTASK:DELETE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    task.subtasks = task.subtasks?.filter((s) => s.id !== subtaskId) || [];
-    task.updatedAt = new Date();
-
-    boardNamespace.to(boardId).emit("task:updated", task);
-
-    if (callback) callback({ success: true });
   });
 
   // Comment events
-  socket.on("comment:add", ({ taskId, content }, callback) => {
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
-    }
+  socket.on("comment:add", async ({ taskId, content }, callback) => {
+    try {
+      const comment = await prisma.comment.create({
+        data: {
+          taskId,
+          authorId: userData.id,
+          content,
+        },
+        include: {
+          author: { select: { id: true, name: true, avatar: true } },
+        },
+      });
 
-    const comment = {
-      id: uuidv4(),
-      userId: userData.id,
-      username: userData.username,
-      avatar: userData.avatar,
-      content,
-      timestamp: new Date(),
-    };
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
+      const dbTask = await prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } }, orderBy: { createdAt: "desc" } },
+          history: { include: { user: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
 
-    task.comments = task.comments || [];
-    task.comments.push(comment);
-    task.updatedAt = new Date();
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+      boardNamespace.to(boardId).emit("comment:added", {
+        taskId,
+        comment: {
+          id: comment.id,
+          userId: comment.authorId,
+          username: comment.author.name,
+          avatar: comment.author.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.author.name}`,
+          content: comment.content,
+          timestamp: comment.createdAt.toISOString(),
+        },
+      });
 
-    boardNamespace.to(boardId).emit("task:updated", task);
-    boardNamespace.to(boardId).emit("comment:added", { taskId, comment });
-
-    addActivity(boardId, {
-      type: "comment_added",
-      user: userData.username,
-      message: `${userData.username} commented on ${task.key}`,
-      taskKey: task.key,
-    });
-
-    // Notify watchers
-    const watchersToNotify = task.watchers.filter(
-      (w) => w !== userData.username
-    );
-    watchersToNotify.forEach((watcher) => {
-      notifyUser(boardId, watcher, {
-        type: "comment",
-        title: "New Comment",
+      addActivity(boardId, {
+        type: "comment_added",
+        user: userData.username,
         message: `${userData.username} commented on ${task.key}`,
         taskKey: task.key,
       });
-    });
 
-    if (callback) callback({ success: true, comment });
+      if (callback) callback({ success: true, comment });
+    } catch (error) {
+      console.error("[COMMENT:ADD] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
+    }
   });
 
   // Watcher events
-  socket.on("watcher:toggle", ({ taskId }, callback) => {
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) {
-      if (callback) callback({ success: false, error: "Task not found" });
-      return;
+  socket.on("watcher:toggle", async ({ taskId }, callback) => {
+    try {
+      const existing = await prisma.taskWatcher.findUnique({
+        where: { taskId_userId: { taskId, userId: userData.id } },
+      });
+
+      if (existing) {
+        await prisma.taskWatcher.delete({ where: { id: existing.id } });
+      } else {
+        await prisma.taskWatcher.create({
+          data: { taskId, userId: userData.id },
+        });
+      }
+
+      const board = await prisma.board.findUnique({
+        where: { slug: boardId },
+        include: { columns: true },
+      });
+      const dbTask = await prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          assignee: { select: { id: true, name: true, avatar: true, color: true } },
+          reporter: { select: { id: true, name: true, avatar: true } },
+          creator: { select: { id: true, name: true } },
+          subtasks: { orderBy: { position: "asc" } },
+          comments: { include: { author: { select: { id: true, name: true, avatar: true } } }, orderBy: { createdAt: "desc" } },
+          history: { include: { user: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" } },
+          watchers: { include: { user: { select: { id: true, name: true } } } },
+          taskLabels: { include: { label: true } },
+          column: true,
+        },
+      });
+
+      const task = transformTask(dbTask, board.columns);
+      boardNamespace.to(boardId).emit("task:updated", task);
+
+      if (callback) callback({ success: true, watching: !existing });
+    } catch (error) {
+      console.error("[WATCHER:TOGGLE] Error:", error);
+      if (callback) callback({ success: false, error: error.message });
     }
-
-    task.watchers = task.watchers || [];
-    const isWatching = task.watchers.includes(userData.username);
-
-    if (isWatching) {
-      task.watchers = task.watchers.filter((w) => w !== userData.username);
-    } else {
-      task.watchers.push(userData.username);
-    }
-
-    boardNamespace.to(boardId).emit("task:updated", task);
-
-    if (callback) callback({ success: true, watching: !isWatching });
   });
 
-  // Cursor tracking
+  // Real-time presence (ephemeral - stays in memory)
   socket.on("cursor:move", (position) => {
     cursorPositions.set(socket.id, {
       ...position,
@@ -663,7 +805,6 @@ boardNamespace.on("connection", (socket) => {
     });
   });
 
-  // Typing indicators
   socket.on("typing:start", (context) => {
     socket.to(boardId).emit("typing:started", {
       userId: userData.id,
@@ -679,7 +820,6 @@ boardNamespace.on("connection", (socket) => {
     });
   });
 
-  // Task focus/lock
   socket.on("task:focus", (taskId) => {
     socket.to(boardId).emit("task:focused", {
       taskId,
@@ -696,7 +836,6 @@ boardNamespace.on("connection", (socket) => {
     });
   });
 
-  // Chat
   socket.on("chat:message", (message) => {
     const chatMessage = {
       id: uuidv4(),
@@ -710,23 +849,12 @@ boardNamespace.on("connection", (socket) => {
     boardNamespace.to(boardId).emit("chat:received", chatMessage);
   });
 
-  // Notifications
-  socket.on("notify:user", ({ targetUserId, notification }) => {
-    const targetSocket = findSocketByUserId(boardId, targetUserId);
-    if (targetSocket) {
-      boardNamespace.to(targetSocket).emit("notification", {
-        from: userData.username,
-        ...notification,
-      });
-    }
-  });
-
   // Disconnect
   socket.on("disconnect", (reason) => {
     console.log(`[DISCONNECT] ${userData.username} (${reason})`);
 
-    board.users.delete(socket.id);
-    users.delete(socket.id);
+    boardUsers.get(boardId)?.delete(socket.id);
+    onlineUsers.delete(socket.id);
     cursorPositions.delete(socket.id);
 
     socket.to(boardId).emit("user:left", {
@@ -742,8 +870,8 @@ boardNamespace.on("connection", (socket) => {
       message: `${userData.username} left the board`,
     });
 
-    const onlineUsers = getOnlineUsers(boardId);
-    boardNamespace.to(boardId).emit("users:online", onlineUsers);
+    const onlineUsersList = getOnlineUsersList(boardId);
+    boardNamespace.to(boardId).emit("users:online", onlineUsersList);
   });
 
   socket.on("error", (error) => {
@@ -765,79 +893,30 @@ notificationNamespace.on("connection", (socket) => {
   });
 });
 
-function getRandomColor() {
-  const colors = [
-    "#ef4444",
-    "#f97316",
-    "#f59e0b",
-    "#eab308",
-    "#84cc16",
-    "#22c55e",
-    "#14b8a6",
-    "#06b6d4",
-    "#0ea5e9",
-    "#3b82f6",
-    "#6366f1",
-    "#8b5cf6",
-    "#a855f7",
-    "#d946ef",
-    "#ec4899",
-    "#f43f5e",
-  ];
-  return colors[Math.floor(Math.random() * colors.length)];
-}
-
-function getOnlineUsers(boardId) {
-  const board = boards.get(boardId);
-  if (!board) return [];
-  return Array.from(board.users)
-    .map((socketId) => users.get(socketId))
+function getOnlineUsersList(boardId) {
+  const socketIds = boardUsers.get(boardId);
+  if (!socketIds) return [];
+  return Array.from(socketIds)
+    .map((socketId) => onlineUsers.get(socketId))
     .filter(Boolean);
 }
 
-function findSocketByUserId(boardId, userId) {
-  const board = boards.get(boardId);
-  if (!board) return null;
-
-  for (const socketId of board.users) {
-    const user = users.get(socketId);
-    if (user && user.id === userId) return socketId;
-  }
-  return null;
-}
-
-function findSocketByUsername(boardId, username) {
-  const board = boards.get(boardId);
-  if (!board) return null;
-
-  for (const socketId of board.users) {
-    const user = users.get(socketId);
-    if (user && user.username === username) return socketId;
-  }
-  return null;
-}
-
-function notifyUser(boardId, username, notification) {
-  const socketId = findSocketByUsername(boardId, username);
-  if (socketId) {
-    boardNamespace.to(socketId).emit("notification", notification);
-  }
-}
-
 function addActivity(boardId, activity) {
-  const board = boards.get(boardId);
-  if (!board) return;
+  if (!boardActivity.has(boardId)) {
+    boardActivity.set(boardId, []);
+  }
 
+  const activities = boardActivity.get(boardId);
   const activityEntry = {
     id: uuidv4(),
     ...activity,
     timestamp: new Date(),
   };
 
-  board.activity.push(activityEntry);
+  activities.push(activityEntry);
 
-  if (board.activity.length > 100) {
-    board.activity = board.activity.slice(-100);
+  if (activities.length > 100) {
+    boardActivity.set(boardId, activities.slice(-100));
   }
 
   boardNamespace.to(boardId).emit("activity:new", activityEntry);
@@ -845,11 +924,10 @@ function addActivity(boardId, activity) {
 
 app.get("/api/stats", (_, res) => {
   const stats = {
-    totalConnections: users.size,
-    boards: Array.from(boards.entries()).map(([id, board]) => ({
+    totalConnections: onlineUsers.size,
+    boards: Array.from(boardUsers.entries()).map(([id, sockets]) => ({
       id,
-      userCount: board.users.size,
-      taskCount: board.tasks.length,
+      userCount: sockets.size,
     })),
   };
   res.json(stats);
@@ -859,13 +937,22 @@ const PORT = process.env.PORT || 3001;
 
 server.listen(PORT, () => {
   console.log(`
-  Task Board - Socket.IO Server
+  SyncBoard - Socket.IO Server with PostgreSQL
   http://localhost:${PORT}
 
   Socket.IO namespaces:
     /boards - Real-time task collaboration
     /notifications - System notifications
 
+  Database: PostgreSQL via Prisma
   Ready for Next.js client connections!
     `);
+});
+
+// Graceful shutdown
+process.on("SIGTERM", async () => {
+  console.log("SIGTERM received, shutting down...");
+  await prisma.$disconnect();
+  server.close();
+  process.exit(0);
 });

@@ -1,36 +1,171 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SyncBoard - Real-time Collaborative Task Board
+
+A real-time collaborative Kanban board built with Next.js, Socket.IO, and PostgreSQL. Features live collaboration, drag-and-drop task management, and real-time presence indicators.
+
+## Features
+
+- **Real-time Collaboration** - See changes instantly across all connected users
+- **Kanban Board** - Drag and drop tasks between columns (Backlog, To Do, In Progress, In Review, Done)
+- **Workflow Rules** - Tasks can only move forward in the workflow
+- **WIP Limits** - Work-in-progress limits on columns to prevent overload
+- **User Authentication** - Secure login/signup with NextAuth.js
+- **Live Presence** - See who's online and what they're working on
+- **Real-time Chat** - Team communication within the board
+- **Activity Feed** - Track all board activity in real-time
+- **Dark/Light Theme** - Toggle between themes
+
+## Tech Stack
+
+- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS
+- **State Management**: Zustand
+- **Real-time**: Socket.IO
+- **Database**: PostgreSQL with Prisma ORM
+- **Authentication**: NextAuth.js
+- **Animations**: Framer Motion
+
+## Prerequisites
+
+- Node.js 18+
+- PostgreSQL database
+- npm or yarn
 
 ## Getting Started
 
-First, run the development server:
+### 1. Clone the repository
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repository-url>
+cd collaborative-taskboard-next
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Install dependencies
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3. Set up environment variables
 
-## Learn More
+Create a `.env` file in the root directory:
 
-To learn more about Next.js, take a look at the following resources:
+```env
+# Database
+DATABASE_URL="postgresql://user:password@localhost:5432/syncboard"
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# NextAuth
+NEXTAUTH_SECRET="your-secret-key"
+NEXTAUTH_URL="http://localhost:3000"
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Socket.IO (optional - defaults to localhost:3001)
+NEXT_PUBLIC_SOCKET_URL="http://localhost:3001"
+```
 
-## Deploy on Vercel
+### 4. Set up the database
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# Generate Prisma client
+npx prisma generate
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Run migrations
+npx prisma migrate dev
+
+# (Optional) Seed the database
+npm run db:seed
+```
+
+### 5. Start the development servers
+
+Run both the Next.js app and Socket.IO server:
+
+```bash
+npm run dev:all
+```
+
+Or run them separately:
+
+```bash
+# Terminal 1 - Socket.IO server
+npm run dev:server
+
+# Terminal 2 - Next.js app
+npm run dev
+```
+
+### 6. Open the app
+
+Visit [http://localhost:3000](http://localhost:3000) in your browser.
+
+## Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start Next.js development server |
+| `npm run dev:server` | Start Socket.IO server |
+| `npm run dev:all` | Start both servers concurrently |
+| `npm run build` | Build for production |
+| `npm run start` | Start production server |
+| `npm run db:migrate` | Run database migrations |
+| `npm run db:push` | Push schema changes to database |
+| `npm run db:seed` | Seed the database |
+| `npm run db:studio` | Open Prisma Studio |
+
+## Sharing with Others (ngrok)
+
+To share the app with others over the internet:
+
+1. Start both servers locally
+2. Create ngrok tunnels for both ports:
+
+```bash
+# Terminal 1 - Expose Next.js
+ngrok http 3000
+
+# Terminal 2 - Expose Socket.IO
+ngrok http 3001
+```
+
+3. Update `.env.local` with the Socket.IO ngrok URL:
+
+```env
+NEXT_PUBLIC_SOCKET_URL=https://your-socket-ngrok-url.ngrok-free.app
+```
+
+4. Restart the Next.js server and share the port 3000 ngrok URL with others.
+
+## Project Structure
+
+```
+├── app/                    # Next.js App Router
+│   ├── (auth)/            # Authentication pages
+│   ├── api/               # API routes
+│   └── board/             # Board pages
+├── components/            # React components
+│   ├── board/            # Kanban board components
+│   ├── chat/             # Chat components
+│   ├── layout/           # Layout components
+│   ├── task/             # Task-related components
+│   └── ui/               # Reusable UI components
+├── hooks/                 # Custom React hooks
+├── lib/                   # Utility functions and configs
+├── providers/            # React context providers
+├── server/               # Socket.IO server
+├── stores/               # Zustand stores
+├── types/                # TypeScript type definitions
+└── prisma/               # Database schema and migrations
+```
+
+## Workflow Rules
+
+Tasks follow a strict forward-only workflow:
+
+```
+Backlog → To Do → In Progress → In Review → Done
+```
+
+- Tasks can move forward any number of steps
+- Tasks cannot move backward
+- WIP limits apply to "In Progress" (5) and "In Review" (3) columns
+
+## License
+
+MIT

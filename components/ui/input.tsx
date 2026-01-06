@@ -26,7 +26,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         )}
         <div className="relative">
           {leftIcon && (
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-lunar)] z-10">
               {leftIcon}
             </div>
           )}
@@ -44,7 +44,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]">
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-lunar)] z-10">
               {rightIcon}
             </div>
           )}

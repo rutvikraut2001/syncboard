@@ -110,7 +110,14 @@ export const useBoardStore = create<BoardState>((set) => ({
 
   // Board actions
   setTasks: (tasks) => set({ tasks }),
-  addTask: (task) => set((state) => ({ tasks: [...state.tasks, task] })),
+  addTask: (task) =>
+    set((state) => {
+      // Prevent duplicate tasks with same ID
+      if (state.tasks.some((t) => t.id === task.id)) {
+        return state;
+      }
+      return { tasks: [...state.tasks, task] };
+    }),
   updateTask: (task) =>
     set((state) => ({
       tasks: state.tasks.map((t) => (t.id === task.id ? task : t)),
@@ -123,17 +130,25 @@ export const useBoardStore = create<BoardState>((set) => ({
 
   // Activity actions
   addActivity: (activity) =>
-    set((state) => ({
-      activity: [activity, ...state.activity].slice(0, 50),
-    })),
+    set((state) => {
+      // Prevent duplicate activities with same ID
+      if (state.activity.some((a) => a.id === activity.id)) {
+        return state;
+      }
+      return { activity: [activity, ...state.activity].slice(0, 50) };
+    }),
   setActivity: (activity) => set({ activity }),
 
   // User actions
   setOnlineUsers: (users) => set({ onlineUsers: users }),
   addUser: (user) =>
-    set((state) => ({
-      onlineUsers: [...state.onlineUsers, user],
-    })),
+    set((state) => {
+      // Prevent duplicate users with same ID
+      if (state.onlineUsers.some((u) => u.id === user.id)) {
+        return state;
+      }
+      return { onlineUsers: [...state.onlineUsers, user] };
+    }),
   removeUser: (userId) =>
     set((state) => ({
       onlineUsers: state.onlineUsers.filter((u) => u.id !== userId),
@@ -187,9 +202,13 @@ export const useBoardStore = create<BoardState>((set) => ({
 
   // Chat actions
   addChatMessage: (message) =>
-    set((state) => ({
-      chatMessages: [...state.chatMessages, message],
-    })),
+    set((state) => {
+      // Prevent duplicate messages with same ID
+      if (state.chatMessages.some((m) => m.id === message.id)) {
+        return state;
+      }
+      return { chatMessages: [...state.chatMessages, message] };
+    }),
   setChatMessages: (messages) => set({ chatMessages: messages }),
   incrementUnread: () =>
     set((state) => ({ unreadMessages: state.unreadMessages + 1 })),

@@ -3,6 +3,7 @@
 import { useRef, useCallback, useState } from 'react';
 import { Socket } from 'socket.io-client';
 import { v4 as uuidv4 } from 'uuid';
+import { useSession } from 'next-auth/react';
 import {
   connectBoardSocket,
   connectNotificationSocket,
@@ -26,6 +27,7 @@ export function useSocket() {
   const socketRef = useRef<Socket | null>(null);
   const notifSocketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const { data: session } = useSession();
 
   const {
     setTasks,
@@ -52,12 +54,17 @@ export function useSocket() {
   const { username, boardId } = useUserStore();
 
   const connect = useCallback(() => {
-    if (!username || !boardId) return;
+    // Use session data if authenticated, otherwise fall back to local username
+    const effectiveUsername = session?.user?.name || username;
+    const effectiveUserId = session?.user?.id;
+
+    if (!effectiveUsername || !boardId) return;
 
     const auth: SocketAuth = {
-      username,
+      username: effectiveUsername,
       boardId,
-      avatar: generateAvatarUrl(username),
+      avatar: session?.user?.image || generateAvatarUrl(effectiveUsername),
+      userId: effectiveUserId,
     };
 
     setConnectionStatus('connecting');
@@ -116,12 +123,16 @@ export function useSocket() {
 
     socket.on('user:joined', (user: User) => {
       addUser(user);
-      addNotification({
-        id: uuidv4(),
-        type: 'info',
-        title: 'User Joined',
-        message: `${user.username} joined the board`,
-      });
+      // Only show notification for other users, not for self
+      // Compare with effectiveUsername (current user) to avoid self-notifications
+      if (user.username !== effectiveUsername) {
+        addNotification({
+          id: uuidv4(),
+          type: 'info',
+          title: 'User Joined',
+          message: `${user.username} joined the board`,
+        });
+      }
     });
 
     socket.on('user:left', ({ userId }: { userId: string; username: string }) => {
@@ -208,7 +219,7 @@ export function useSocket() {
     return () => {
       disconnectSockets();
     };
-  }, [username, boardId]);
+  }, [username, boardId, session]);
 
   const disconnect = useCallback(() => {
     disconnectSockets();

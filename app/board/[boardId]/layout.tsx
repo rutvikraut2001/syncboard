@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { Sidebar } from '@/components/layout/sidebar';
 import { useUserStore } from '@/stores/user-store';
 
@@ -12,26 +13,46 @@ export default function BoardLayout({
 }) {
   const params = useParams();
   const router = useRouter();
-  const { isLoggedIn, boardId, setBoardId } = useUserStore();
+  const { data: session, status } = useSession();
+  const { boardId, setBoardId, login } = useUserStore();
+  const [isReady, setIsReady] = useState(false);
 
+  // Handle authentication and board setup
   useEffect(() => {
-    // Redirect to login if not logged in
-    if (!isLoggedIn) {
-      router.push('/');
+    const urlBoardId = params.boardId as string;
+
+    // Wait for session to be determined
+    if (status === 'loading') return;
+
+    // Redirect if not authenticated
+    if (status === 'unauthenticated') {
+      router.replace('/login');
       return;
     }
 
-    // Update board ID if URL param differs
-    const urlBoardId = params.boardId as string;
-    if (urlBoardId && urlBoardId !== boardId) {
-      setBoardId(urlBoardId);
-    }
-  }, [isLoggedIn, boardId, params.boardId, router, setBoardId]);
+    // Session is authenticated - set up the board
+    if (status === 'authenticated' && session?.user) {
+      // Update board ID if URL param differs
+      if (urlBoardId && urlBoardId !== boardId) {
+        setBoardId(urlBoardId);
+      }
 
-  if (!isLoggedIn) {
+      // Sync NextAuth session with Zustand store
+      if (session.user.name && urlBoardId) {
+        login(session.user.name, urlBoardId);
+      }
+
+      setIsReady(true);
+    }
+  }, [status, session, boardId, params.boardId, router, setBoardId, login]);
+
+  // Show loading while checking session or setting up
+  if (status === 'loading' || !isReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-text-lunar">Redirecting to login...</div>
+      <div className="min-h-screen flex items-center justify-center bg-nebula-void">
+        <div className="text-text-lunar">
+          {status === 'loading' ? 'Loading...' : 'Setting up board...'}
+        </div>
       </div>
     );
   }
