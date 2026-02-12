@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import { Header } from '@/components/layout/header';
 import { FilterBar } from '@/components/layout/filter-bar';
 import { KanbanBoard } from '@/components/board/kanban-board';
@@ -11,20 +10,12 @@ import { ShortcutsModal } from '@/components/shortcuts-modal';
 import { CursorsContainer } from '@/components/presence/cursors-container';
 import { ToastContainer } from '@/components/ui/toast';
 import { useUIStore } from '@/stores/ui-store';
-import { useSocket } from '@/hooks/use-socket';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 
 export default function BoardPage() {
-  const { connect, disconnect } = useSocket();
   const { notifications, removeNotification, isChatOpen, isActivityOpen, theme } =
     useUIStore();
   const isDark = theme === 'dark';
-
-  // Connect to socket on mount
-  useEffect(() => {
-    connect();
-    return () => disconnect();
-  }, [connect, disconnect]);
 
   // Enable keyboard shortcuts
   useKeyboardShortcuts();

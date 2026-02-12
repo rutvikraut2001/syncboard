@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useCallback, useState } from 'react';
+import { useRef, useCallback, useState, useEffect } from 'react';
 import { Socket } from 'socket.io-client';
 import { v4 as uuidv4 } from 'uuid';
 import { useSession } from 'next-auth/react';
@@ -28,6 +28,7 @@ export function useSocket() {
   const notifSocketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const { data: session } = useSession();
+  const isChatOpenRef = useRef(false);
 
   const {
     setTasks,
@@ -50,8 +51,15 @@ export function useSocket() {
     incrementUnread,
   } = useBoardStore();
 
-  const { setConnectionStatus, addNotification, isChatOpen } = useUIStore();
+  const { setConnectionStatus, addNotification } = useUIStore();
   const { username, boardId } = useUserStore();
+
+  // Keep ref in sync so socket handlers always read latest value
+  useEffect(() => {
+    isChatOpenRef.current = useUIStore.getState().isChatOpen;
+    const unsub = useUIStore.subscribe((state) => { isChatOpenRef.current = state.isChatOpen; });
+    return unsub;
+  }, []);
 
   const connect = useCallback(() => {
     // Use session data if authenticated, otherwise fall back to local username
@@ -163,16 +171,16 @@ export function useSocket() {
     });
 
     // Typing
-    socket.on('typing:started', ({ user, context }: { user: User; context: string }) => {
-      setTypingUser(user.id, {
-        userId: user.id,
-        username: user.username,
+    socket.on('typing:started', ({ userId, username: typingUsername, context }: { userId: string; username: string; context: string }) => {
+      setTypingUser(userId, {
+        userId,
+        username: typingUsername,
         context,
       });
     });
 
-    socket.on('typing:stopped', ({ user }: { user: User }) => {
-      removeTypingUser(user.id);
+    socket.on('typing:stopped', ({ userId }: { userId: string }) => {
+      removeTypingUser(userId);
     });
 
     // Task focus
@@ -187,7 +195,7 @@ export function useSocket() {
     // Chat
     socket.on('chat:received', (message: ChatMessage) => {
       addChatMessage(message);
-      if (!isChatOpen) {
+      if (!isChatOpenRef.current) {
         incrementUnread();
       }
     });

@@ -1,5 +1,5 @@
 import prisma from '../prisma';
-import { TaskType, TaskPriority } from '@prisma/client';
+import { TaskType, TaskPriority } from '@/lib/generated/prisma';
 import { incrementTaskCounter } from './board.service';
 
 // Map frontend types to Prisma enums

@@ -9,7 +9,7 @@ import {
   LogOut,
   Rocket,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 import { useUIStore } from '@/stores/ui-store';
 import { useUserStore } from '@/stores/user-store';
 import { useBoardStore } from '@/stores/board-store';
@@ -66,7 +66,6 @@ function SidebarButton({
 }
 
 export function Sidebar() {
-  const router = useRouter();
   const {
     theme,
     isChatOpen,
@@ -84,7 +83,7 @@ export function Sidebar() {
   const handleLogout = () => {
     reset();
     logout();
-    router.push('/');
+    signOut({ callbackUrl: '/login' });
   };
 
   const sidebarStyle = isDark

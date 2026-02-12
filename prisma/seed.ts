@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { PrismaClient, TaskType, TaskPriority } from '@prisma/client';
+import { PrismaClient, TaskType, TaskPriority } from '../lib/generated/prisma';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';

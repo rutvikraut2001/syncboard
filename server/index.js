@@ -2,7 +2,7 @@ import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import { v4 as uuidv4 } from "uuid";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../lib/generated/prisma/index.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import 'dotenv/config';
@@ -17,9 +17,13 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map(s => s.trim())
+  : ["http://localhost:3000"];
+
 const io = new Server(server, {
   cors: {
-    origin: "*",
+    origin: allowedOrigins,
     methods: ["GET", "POST"],
   },
   pingTimeout: 60000,
@@ -796,7 +800,7 @@ boardNamespace.on("connection", async (socket) => {
     });
 
     socket.to(boardId).emit("cursor:update", {
-      odkeId: socket.id,
+      socketId: socket.id,
       userId: userData.id,
       username: userData.username,
       color: userData.color,
@@ -950,9 +954,13 @@ server.listen(PORT, () => {
 });
 
 // Graceful shutdown
-process.on("SIGTERM", async () => {
-  console.log("SIGTERM received, shutting down...");
+async function shutdown(signal) {
+  console.log(`${signal} received, shutting down...`);
   await prisma.$disconnect();
+  await pool.end();
   server.close();
   process.exit(0);
-});
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
