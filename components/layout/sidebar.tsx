@@ -8,8 +8,10 @@ import {
   Keyboard,
   LogOut,
   Rocket,
+  FolderKanban,
 } from 'lucide-react';
 import { signOut } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { useUIStore } from '@/stores/ui-store';
 import { useUserStore } from '@/stores/user-store';
 import { useBoardStore } from '@/stores/board-store';
@@ -74,6 +76,7 @@ export function Sidebar() {
     toggleActivity,
     openShortcutsModal,
   } = useUIStore();
+  const router = useRouter();
   const logout = useUserStore((s) => s.logout);
   const unreadMessages = useBoardStore((s) => s.unreadMessages);
   const reset = useBoardStore((s) => s.reset);
@@ -84,6 +87,10 @@ export function Sidebar() {
     reset();
     logout();
     signOut({ callbackUrl: '/login' });
+  };
+
+  const handleGoToProjects = () => {
+    router.push('/dashboard');
   };
 
   const sidebarStyle = isDark
@@ -107,6 +114,13 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 flex flex-col items-center gap-2">
+        <SidebarButton
+          icon={<FolderKanban className="w-5 h-5" />}
+          label="Projects"
+          onClick={handleGoToProjects}
+          isDark={isDark}
+        />
+
         <SidebarButton
           icon={<LayoutDashboard className="w-5 h-5" />}
           label="Board"

@@ -64,7 +64,7 @@ export default function SignupPage() {
       if (result?.error) {
         setError('Account created but failed to sign in. Please try logging in.');
       } else {
-        router.push('/board/demo');
+        router.push('/dashboard');
         router.refresh();
       }
     } catch {

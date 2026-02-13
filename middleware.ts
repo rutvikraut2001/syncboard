@@ -6,7 +6,7 @@ import { getToken } from 'next-auth/jwt';
 const publicRoutes = ['/login', '/signup', '/api/auth'];
 
 // Routes that require authentication
-const protectedRoutes = ['/board'];
+const protectedRoutes = ['/board', '/dashboard'];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -23,23 +23,24 @@ export async function middleware(request: NextRequest) {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  // If user is on auth pages and is already logged in, redirect to board
+  // If user is on auth pages and is already logged in, redirect to dashboard
   if (isPublicRoute && token && (pathname === '/login' || pathname === '/signup')) {
-    return NextResponse.redirect(new URL('/board/demo', request.url));
+    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   // For protected routes, redirect to login if not authenticated
-  // But allow anonymous access for backward compatibility (username-only mode)
-  // The socket server will create temporary users for anonymous access
-  // if (isProtectedRoute && !token) {
-  //   const loginUrl = new URL('/login', request.url);
-  //   loginUrl.searchParams.set('callbackUrl', pathname);
-  //   return NextResponse.redirect(loginUrl);
-  // }
+  if (isProtectedRoute && !token) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('callbackUrl', pathname);
+    return NextResponse.redirect(loginUrl);
+  }
 
-  // If accessing root, redirect to board
+  // If accessing root, redirect to dashboard or login
   if (pathname === '/') {
-    return NextResponse.redirect(new URL('/board/demo', request.url));
+    if (token) {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+    return NextResponse.redirect(new URL('/login', request.url));
   }
 
   return NextResponse.next();
