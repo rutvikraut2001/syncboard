@@ -76,7 +76,7 @@ model Board {
   slug        String   @unique
   keyPrefix   String
   taskCounter Int      @default(0)
-  inviteCode  String   @unique @default(cuid())
+  inviteCode  String   @unique @default(dbgenerated("gen_random_uuid()"))
   description String?
   ownerId     String
   createdAt   DateTime @default(now())
